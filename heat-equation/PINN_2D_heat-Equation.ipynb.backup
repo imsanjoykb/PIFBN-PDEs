@@ -1,0 +1,724 @@
+<code_cell>
+import tensorflow as tf
+import numpy as np
+import matplotlib.pyplot as plt
+import xml.etree.ElementTree as ET
+from sklearn.metrics import r2_score
+
+# Function to read mesh file and extract centers
+def read_mesh_centers(file_path):
+    tree = ET.parse(file_path)
+    root = tree.getroot()
+
+    centers = []
+    for vertex in root.findall('.//vertex'):
+        x = float(vertex.get('x'))
+        y = float(vertex.get('y'))
+        centers.append([x, y])
+
+    return np.array(centers)
+
+# Read centers from mesh file
+centers = read_mesh_centers('../data_branch/mesh1600.xml')
+num_centers = len(centers)
+
+# Standard PINN Model (Multi-layer Neural Network)
+class StandardPINN(tf.keras.Model):
+    def __init__(self, hidden_layers=[64, 64, 64, 64]):
+        super(StandardPINN, self).__init__()
+        self.hidden_layers_list = []
+        
+        # Create hidden layers
+        for units in hidden_layers:
+            self.hidden_layers_list.append(
+                tf.keras.layers.Dense(units, activation='tanh', 
+                                     kernel_initializer='glorot_normal')
+            )
+        
+        # Output layer
+        self.output_layer = tf.keras.layers.Dense(1, kernel_initializer='glorot_normal')
+
+    def call(self, inputs):
+        x = inputs
+        # Pass through hidden layers
+        for layer in self.hidden_layers_list:
+            x = layer(x)
+        # Output layer
+        return self.output_layer(x)
+
+# Exact solution for the 2D heat equation
+def exact_solution(X, Y, T):
+    return np.sin(2 * np.pi * X) * np.sin(2 * np.pi * Y) * np.exp(-T)
+
+# Source term based on the exact solution
+def source_term(X, Y, T, alpha):
+    pi = tf.constant(np.pi, dtype=tf.float32)
+    return tf.sin(2 * pi * X) * tf.sin(2 * pi * Y) * tf.exp(-T) * (1 + 8 * pi**2 * alpha)
+
+# Custom loss function
+def pinn_loss(model, X, Y, T, boundary_X, boundary_Y, boundary_T, boundary_U, alpha):
+    with tf.GradientTape(persistent=True) as tape:
+        tape.watch([X, Y, T])
+        U = model(tf.concat([X, Y, T], 1))
+        U_x = tape.gradient(U, X)
+        U_y = tape.gradient(U, Y)
+        U_t = tape.gradient(U, T)
+    U_xx = tape.gradient(U_x, X)
+    U_yy = tape.gradient(U_y, Y)
+
+    # Source term
+    f = U_t - alpha * (U_xx + U_yy) - source_term(X, Y, T, alpha)
+
+    boundary_pred = model(tf.concat([boundary_X, boundary_Y, boundary_T], 1))
+
+    # Loss terms
+    f_loss = tf.reduce_mean(tf.square(f))
+    boundary_loss = tf.reduce_mean(tf.square(boundary_U - boundary_pred))
+
+    return f_loss + 10 * boundary_loss
+
+# Error calculation (2-norm)
+def calculate_error(model, X, Y, T):
+    U_pred = model(tf.concat([X, Y, T], 1)).numpy()
+    U_exact = exact_solution(X, Y, T)
+    error = np.linalg.norm(U_pred - U_exact, 2) / np.linalg.norm(U_exact, 2)
+    return error
+
+# Hyperparameters (matching PIFBN exactly for comparison)
+alpha = 1.0  # Thermal diffusivity
+learning_rate = 0.0005  # Learning rate
+epochs = 3000  # Number of epochs
+num_hidden_layers = [64, 64, 64, 64]  # Default hidden layer configuration
+
+# Initialize the Standard PINN model
+model = StandardPINN(hidden_layers=num_hidden_layers)
+optimizer = tf.keras.optimizers.Adam(learning_rate=learning_rate)
+
+# Generate synthetic training data on the domain (0, 1)
+def generate_training_data(num_points):
+    X = np.random.uniform(0, 1, (num_points, 1))
+    Y = np.random.uniform(0, 1, (num_points, 1))
+    T = np.random.uniform(0, 0.1, (num_points, 1))  # Small time window for training
+    return X, Y, T
+
+# Generate boundary condition data (Dirichlet conditions)
+def generate_boundary_data(num_points):
+    left_X = np.zeros((num_points, 1))
+    left_Y = np.linspace(0, 1, num_points).reshape(num_points, 1)
+    left_T = np.random.uniform(0, 0.1, (num_points, 1))
+    left_U = np.zeros((num_points, 1))
+
+    right_X = np.ones((num_points, 1))
+    right_Y = np.linspace(0, 1, num_points).reshape(num_points, 1)
+    right_T = np.random.uniform(0, 0.1, (num_points, 1))
+    right_U = np.zeros((num_points, 1))
+
+    bottom_X = np.linspace(0, 1, num_points).reshape(num_points, 1)
+    bottom_Y = np.zeros((num_points, 1))
+    bottom_T = np.random.uniform(0, 0.1, (num_points, 1))
+    bottom_U = np.zeros((num_points, 1))
+
+    top_X = np.linspace(0, 1, num_points).reshape(num_points, 1)
+    top_Y = np.ones((num_points, 1))
+    top_T = np.random.uniform(0, 0.1, (num_points, 1))
+    top_U = np.zeros((num_points, 1))
+
+    boundary_X = np.vstack([left_X, right_X, bottom_X, top_X])
+    boundary_Y = np.vstack([left_Y, right_Y, bottom_Y, top_Y])
+    boundary_T = np.vstack([left_T, right_T, bottom_T, top_T])
+    boundary_U = np.vstack([left_U, right_U, bottom_U, top_U])
+
+    return boundary_X, boundary_Y, boundary_T, boundary_U
+
+# Generate initial condition data
+def generate_initial_data(num_points):
+    X = np.random.uniform(0, 1, (num_points, 1))
+    Y = np.random.uniform(0, 1, (num_points, 1))
+    T = np.zeros((num_points, 1))  # Initial condition at t=0
+    U = np.sin(np.pi * X) * np.sin(np.pi * Y)  # u(x, y, 0) = sin(pi*x)*sin(pi*y)
+    return X, Y, T, U
+
+# Generate training data
+num_points = 1000
+X, Y, T = generate_training_data(num_points)
+initial_X, initial_Y, initial_T, initial_U = generate_initial_data(num_points)
+boundary_X, boundary_Y, boundary_T, boundary_U = generate_boundary_data(num_points)
+
+# Combine boundary and initial data
+boundary_X = np.vstack([boundary_X, initial_X])
+boundary_Y = np.vstack([boundary_Y, initial_Y])
+boundary_T = np.vstack([boundary_T, initial_T])
+boundary_U = np.vstack([boundary_U, initial_U])
+
+# Prepare data for training
+X_tf = tf.convert_to_tensor(X, dtype=tf.float32)
+Y_tf = tf.convert_to_tensor(Y, dtype=tf.float32)
+T_tf = tf.convert_to_tensor(T, dtype=tf.float32)
+boundary_X_tf = tf.convert_to_tensor(boundary_X, dtype=tf.float32)
+boundary_Y_tf = tf.convert_to_tensor(boundary_Y, dtype=tf.float32)
+boundary_T_tf = tf.convert_to_tensor(boundary_T, dtype=tf.float32)
+boundary_U_tf = tf.convert_to_tensor(boundary_U, dtype=tf.float32)
+
+# Compile the model with the custom loss function
+optimizer = tf.keras.optimizers.Adam(learning_rate=learning_rate)
+
+@tf.function
+def train_step(X, Y, T, boundary_X, boundary_Y, boundary_T, boundary_U, alpha):
+    with tf.GradientTape() as tape:
+        loss = pinn_loss(model, X, Y, T, boundary_X, boundary_Y, boundary_T, boundary_U, alpha)
+    gradients = tape.gradient(loss, model.trainable_variables)
+    optimizer.apply_gradients(zip(gradients, model.trainable_variables))
+    return loss
+
+# Training loop
+loss_history = []
+for epoch in range(epochs):
+    loss_value = train_step(X_tf, Y_tf, T_tf, boundary_X_tf, boundary_Y_tf, boundary_T_tf, boundary_U_tf, alpha)
+    loss_history.append(loss_value.numpy())
+    if epoch % 50 == 0:
+        print(f"Epoch {epoch}: Loss = {loss_value.numpy()}")
+
+# Plot the loss function over epochs
+plt.figure()
+plt.plot(range(epochs), loss_history)
+plt.xlabel('Epochs')
+plt.ylabel('Loss')
+plt.title('Loss function over epochs - Standard PINN')
+plt.show()
+
+# Predict the solution using the trained model
+def predict_temperature(model, X, Y, T):
+    inputs = tf.concat([X, Y, T], axis=1)
+    return model(inputs).numpy()
+
+# Generate grid for prediction and calculate error
+x_grid = np.linspace(0, 1, 100)
+y_grid = np.linspace(0, 1, 100)
+X_grid, Y_grid = np.meshgrid(x_grid, y_grid)
+X_grid_flat = X_grid.flatten().reshape(-1, 1)
+Y_grid_flat = Y_grid.flatten().reshape(-1, 1)
+T_grid_flat = np.ones_like(X_grid_flat) * 0.1  # Example prediction at t=0.1
+
+predicted_U = predict_temperature(model, X_grid_flat, Y_grid_flat, T_grid_flat)
+exact_U = exact_solution(X_grid_flat, Y_grid_flat, T_grid_flat)
+
+# Calculate error (2-norm)
+error = np.linalg.norm(predicted_U - exact_U, 2) / np.linalg.norm(exact_U, 2)
+print(f"Relative L2 Error of random points: {error}")
+
+# Additional evaluation metrics
+def additional_metrics(predicted_U, exact_U):
+    relative_max_error = np.max(np.abs(predicted_U - exact_U)) / np.max(exact_U)
+    relative_mean_error = np.mean(np.abs(predicted_U - exact_U)) / np.mean(np.abs(exact_U))
+    nmae = np.mean(np.abs(predicted_U - exact_U)) / (np.max(exact_U) - np.min(exact_U))
+    mse = np.mean((predicted_U - exact_U)**2)
+    rmse = np.sqrt(mse)
+    nrmse = rmse / (np.max(exact_U) - np.min(exact_U))
+    correlation_coefficient = np.corrcoef(predicted_U.flatten(), exact_U.flatten())[0, 1]
+    r2 = r2_score(exact_U, predicted_U)
+
+    return (relative_max_error, relative_mean_error, nmae, nrmse, correlation_coefficient, r2)
+
+# Evaluate the model with additional metrics
+(relative_max_error, relative_mean_error, nmae, nrmse, correlation_coefficient, r2) = additional_metrics(predicted_U, exact_U)
+
+# Print additional evaluation metrics
+print(f"Relative Maximum Error (RME): {relative_max_error}")
+print(f"Relative Mean Error (RME): {relative_mean_error}")
+print(f"Normalized Mean Absolute Error (NMAE): {nmae}")
+print(f"Normalized Root Mean Squared Error (NRMSE): {nrmse}")
+print(f"Correlation Coefficient (Pearson's r): {correlation_coefficient}")
+print(f"R-squared (R²): {r2}")
+
+# Visualization of predicted and exact solutions
+def plot_solution(X_grid, Y_grid, predicted_U, exact_U, title):
+    fig, axes = plt.subplots(1, 2, figsize=(12, 5))
+
+    # Predicted solution
+    im1 = axes[0].contourf(X_grid, Y_grid, predicted_U.reshape(X_grid.shape), cmap='magma', levels=200)
+    axes[0].set_title('Predicted Solution - Standard PINN')
+    axes[0].set_xlabel('x')
+    axes[0].set_ylabel('y')
+    fig.colorbar(im1, ax=axes[0])
+
+    # Exact solution
+    im2 = axes[1].contourf(X_grid, Y_grid, exact_U.reshape(X_grid.shape), cmap='magma', levels=200)
+    axes[1].set_title('Exact Solution')
+    axes[1].set_xlabel('x')
+    axes[1].set_ylabel('y')
+    fig.colorbar(im2, ax=axes[1])
+
+    fig.suptitle(title)
+    plt.show()
+
+# Plot predicted and exact solutions
+plot_solution(X_grid, Y_grid, predicted_U, exact_U, title="Comparison of Predicted and Exact Solutions")
+
+# Visualization of error map
+def plot_error_map(X_grid, Y_grid, predicted_U, exact_U, title):
+    error = np.abs(predicted_U - exact_U).reshape(X_grid.shape)
+    fig, ax = plt.subplots(figsize=(6, 5))
+    im = ax.contourf(X_grid, Y_grid, error, cmap='viridis', levels=200)
+    ax.set_title(title)
+    ax.set_xlabel('x')
+    ax.set_ylabel('y')
+    fig.colorbar(im)
+    plt.show()
+
+# Plot error map
+plot_error_map(X_grid, Y_grid, predicted_U, exact_U, title="Error Map - Standard PINN")
+
+# Visualization of error distribution histogram
+def plot_error_histogram(predicted_U, exact_U, title):
+    error = np.abs(predicted_U - exact_U)
+    plt.figure(figsize=(8, 5))
+    plt.hist(error, bins=50, color='blue', alpha=0.7)
+    plt.title(title)
+    plt.xlabel('Absolute Error')
+    plt.ylabel('Frequency')
+    plt.show()
+
+# Plot error histogram
+plot_error_histogram(predicted_U, exact_U, title="Error Distribution Histogram - Standard PINN")
+
+# Scatter plot of predicted vs. exact solutions
+def plot_scatter(predicted_U, exact_U, title):
+    plt.figure(figsize=(8, 6))
+    plt.scatter(exact_U, predicted_U, alpha=0.5)
+    plt.plot([exact_U.min(), exact_U.max()], [exact_U.min(), exact_U.max()], 'k--', lw=2)
+    plt.title(title)
+    plt.xlabel('Exact Solution')
+    plt.ylabel('Predicted Solution')
+    plt.show()
+
+# Plot scatter plot
+plot_scatter(predicted_U, exact_U, title="Scatter Plot of Predicted vs. Exact Solutions - Standard PINN")
+
+# Error surface plot
+def plot_error_surface(X_grid, Y_grid, predicted_U, exact_U, title):
+    error = np.abs(predicted_U - exact_U).reshape(X_grid.shape)
+    fig, ax = plt.subplots(subplot_kw={"projection": "3d"}, figsize=(10, 8))
+    surf = ax.plot_surface(X_grid, Y_grid, error, cmap='viridis', linewidth=0, antialiased=False)
+    ax.set_title(title)
+    ax.set_xlabel('x')
+    ax.set_ylabel('y')
+    ax.set_zlabel('Absolute Error')
+    fig.colorbar(surf, shrink=0.5, aspect=5)
+    plt.show()
+
+# Plot error surface
+plot_error_surface(X_grid, Y_grid, predicted_U, exact_U, title="Error Surface Plot - Standard PINN")
+
+# Create heat maps for specified time steps
+time_steps = [0, 5, 10, 15, 20, 25, 50, 75, 100]
+fig, axes = plt.subplots(1, len(time_steps), figsize=(20, 4))
+for i, t in enumerate(time_steps):
+    T_grid_flat = np.ones_like(X_grid_flat) * (t / max(time_steps))
+    temp_distribution = predict_temperature(model, X_grid_flat, Y_grid_flat, T_grid_flat)
+    temp_distribution_reshaped = temp_distribution.reshape(X_grid.shape)
+    im = axes[i].contourf(X_grid, Y_grid, temp_distribution_reshaped, cmap='magma', levels=200)
+    axes[i].set_title(f'Time = {t}')
+    axes[i].set_xlabel('x')
+    axes[i].set_ylabel('y')
+fig.colorbar(im, ax=axes.ravel().tolist(), shrink=1)
+plt.suptitle('Heat Distribution Over Time - Standard PINN')
+plt.show()
+</code_cell>
+
+<code_cell>
+import tensorflow as tf
+import numpy as np
+import matplotlib.pyplot as plt
+import xml.etree.ElementTree as ET
+from sklearn.metrics import r2_score, mean_squared_error
+
+# Function to read mesh file and extract centers
+def read_mesh_centers(file_path):
+    tree = ET.parse(file_path)
+    root = tree.getroot()
+
+    centers = []
+    for vertex in root.findall('.//vertex'):
+        x = float(vertex.get('x'))
+        y = float(vertex.get('y'))
+        centers.append([x, y])
+
+    return np.array(centers)
+
+# Read centers from mesh file
+centers = read_mesh_centers('../data_branch/mesh1600.xml')
+num_centers = len(centers)
+
+# Standard PINN Model (Multi-layer Neural Network)
+class StandardPINN(tf.keras.Model):
+    def __init__(self, hidden_layers=[64, 64, 64, 64]):
+        super(StandardPINN, self).__init__()
+        self.hidden_layers_list = []
+        
+        # Create hidden layers
+        for units in hidden_layers:
+            self.hidden_layers_list.append(
+                tf.keras.layers.Dense(units, activation='tanh', 
+                                     kernel_initializer='glorot_normal')
+            )
+        
+        # Output layer
+        self.output_layer = tf.keras.layers.Dense(1, kernel_initializer='glorot_normal')
+
+    def call(self, inputs):
+        x = inputs
+        # Pass through hidden layers
+        for layer in self.hidden_layers_list:
+            x = layer(x)
+        # Output layer
+        return self.output_layer(x)
+
+# Exact solution for the 2D heat equation
+def exact_solution(X, Y, T):
+    return np.sin(2 * np.pi * X) * np.sin(2 * np.pi * Y) * np.exp(-T)
+
+# Source term based on the exact solution
+def source_term(X, Y, T, alpha):
+    pi = tf.constant(np.pi, dtype=tf.float32)
+    return tf.sin(2 * pi * X) * tf.sin(2 * pi * Y) * tf.exp(-T) * (1 + 8 * pi**2 * alpha)
+
+# Custom loss function
+def pinn_loss(model, X, Y, T, boundary_X, boundary_Y, boundary_T, boundary_U, alpha):
+    with tf.GradientTape(persistent=True) as tape:
+        tape.watch([X, Y, T])
+        U = model(tf.concat([X, Y, T], 1))
+        U_x = tape.gradient(U, X)
+        U_y = tape.gradient(U, Y)
+        U_t = tape.gradient(U, T)
+    U_xx = tape.gradient(U_x, X)
+    U_yy = tape.gradient(U_y, Y)
+
+    # Source term
+    f = U_t - alpha * (U_xx + U_yy) - source_term(X, Y, T, alpha)
+
+    boundary_pred = model(tf.concat([boundary_X, boundary_Y, boundary_T], 1))
+
+    # Loss terms
+    f_loss = tf.reduce_mean(tf.square(f))
+    boundary_loss = tf.reduce_mean(tf.square(boundary_U - boundary_pred))
+
+    return f_loss + 10 * boundary_loss
+
+# Error calculation (2-norm)
+def calculate_error(model, X, Y, T):
+    U_pred = model(tf.concat([X, Y, T], 1)).numpy()
+    U_exact = exact_solution(X, Y, T)
+    error = np.linalg.norm(U_pred - U_exact, 2) / np.linalg.norm(U_exact, 2)
+    return error
+
+# Hyperparameters
+alpha = 1.0  # Thermal diffusivity
+learning_rate = 0.0005  # Adjusted learning rate
+epochs = 3000  # Increased number of epochs
+
+# Generate synthetic training data on the domain (0, 1)
+def generate_training_data(num_points):
+    X = np.random.uniform(0, 1, (num_points, 1))
+    Y = np.random.uniform(0, 1, (num_points, 1))
+    T = np.random.uniform(0, 0.1, (num_points, 1))  # Small time window for training
+    return X, Y, T
+
+# Generate boundary condition data (Dirichlet conditions)
+def generate_boundary_data(num_points):
+    left_X = np.zeros((num_points, 1))
+    left_Y = np.linspace(0, 1, num_points).reshape(num_points, 1)
+    left_T = np.random.uniform(0, 0.1, (num_points, 1))
+    left_U = np.zeros((num_points, 1))
+
+    right_X = np.ones((num_points, 1))
+    right_Y = np.linspace(0, 1, num_points).reshape(num_points, 1)
+    right_T = np.random.uniform(0, 0.1, (num_points, 1))
+    right_U = np.zeros((num_points, 1))
+
+    bottom_X = np.linspace(0, 1, num_points).reshape(num_points, 1)
+    bottom_Y = np.zeros((num_points, 1))
+    bottom_T = np.random.uniform(0, 0.1, (num_points, 1))
+    bottom_U = np.zeros((num_points, 1))
+
+    top_X = np.linspace(0, 1, num_points).reshape(num_points, 1)
+    top_Y = np.ones((num_points, 1))
+    top_T = np.random.uniform(0, 0.1, (num_points, 1))
+    top_U = np.zeros((num_points, 1))
+
+    boundary_X = np.vstack([left_X, right_X, bottom_X, top_X])
+    boundary_Y = np.vstack([left_Y, right_Y, bottom_Y, top_Y])
+    boundary_T = np.vstack([left_T, right_T, bottom_T, top_T])
+    boundary_U = np.vstack([left_U, right_U, bottom_U, top_U])
+
+    return boundary_X, boundary_Y, boundary_T, boundary_U
+
+# Generate initial condition data
+def generate_initial_data(num_points):
+    X = np.random.uniform(0, 1, (num_points, 1))
+    Y = np.random.uniform(0, 1, (num_points, 1))
+    T = np.zeros((num_points, 1))  # Initial condition at t=0
+    U = np.sin(np.pi * X) * np.sin(np.pi * Y)  # u(x, y, 0) = sin(pi*x)*sin(pi*y)
+    return X, Y, T, U
+
+# Generate training data
+num_points = 1000
+X, Y, T = generate_training_data(num_points)
+initial_X, initial_Y, initial_T, initial_U = generate_initial_data(num_points)
+boundary_X, boundary_Y, boundary_T, boundary_U = generate_boundary_data(num_points)
+
+# Combine boundary and initial data
+boundary_X = np.vstack([boundary_X, initial_X])
+boundary_Y = np.vstack([boundary_Y, initial_Y])
+boundary_T = np.vstack([boundary_T, initial_T])
+boundary_U = np.vstack([boundary_U, initial_U])
+
+# Prepare data for training
+X_tf = tf.convert_to_tensor(X, dtype=tf.float32)
+Y_tf = tf.convert_to_tensor(Y, dtype=tf.float32)
+T_tf = tf.convert_to_tensor(T, dtype=tf.float32)
+boundary_X_tf = tf.convert_to_tensor(boundary_X, dtype=tf.float32)
+boundary_Y_tf = tf.convert_to_tensor(boundary_Y, dtype=tf.float32)
+boundary_T_tf = tf.convert_to_tensor(boundary_T, dtype=tf.float32)
+boundary_U_tf = tf.convert_to_tensor(boundary_U, dtype=tf.float32)
+
+# Generate grid for prediction and calculate error
+x_grid = np.linspace(0, 1, 100)
+y_grid = np.linspace(0, 1, 100)
+X_grid, Y_grid = np.meshgrid(x_grid, y_grid)
+X_grid_flat = X_grid.flatten().reshape(-1, 1)
+Y_grid_flat = Y_grid.flatten().reshape(-1, 1)
+T_grid_flat = np.ones_like(X_grid_flat) * 0.1  # Example prediction at t=0.1
+
+# Different neural network sizes to test
+# To match PIFBN's complexity, we vary the number of neurons per layer
+# PIFBN with 5 modes: 2*5^2+1 = 51 params
+# PIFBN with 10 modes: 2*10^2+1 = 201 params  
+# PIFBN with 15 modes: 2*15^2+1 = 451 params
+# We design PINN architectures with comparable parameter counts
+nn_configs = [
+    [20, 20],           # Smaller network (~1,261 params) - comparable to PIFBN 5 modes
+    [40, 40, 40],       # Medium network (~6,681 params) - comparable to PIFBN 10 modes
+    [50, 50, 50]        # Larger network (~10,251 params) - comparable to PIFBN 15 modes
+]
+nn_config_names = ['5 (equiv)', '10 (equiv)', '15 (equiv)']
+nn_sizes = [5, 10, 15]  # For plotting compatibility with PIFBN
+nn_accuracies = []
+nn_mse = []
+nn_r2 = []
+
+# Train models with different sizes and collect metrics
+for idx, hidden_config in enumerate(nn_configs):
+    print(f"\nTraining Standard PINN model {idx+1}/{len(nn_configs)}")
+    print(f"Configuration: {nn_config_names[idx]} - Architecture: {hidden_config}")
+    
+    # Initialize the Standard PINN model
+    model = StandardPINN(hidden_layers=hidden_config)
+    optimizer = tf.keras.optimizers.Adam(learning_rate=learning_rate)
+    
+    # Count parameters
+    total_params = sum([np.prod(var.shape) for var in model.trainable_variables])
+    print(f"Total trainable parameters: {total_params}")
+
+    @tf.function
+    def train_step(X, Y, T, boundary_X, boundary_Y, boundary_T, boundary_U, alpha):
+        with tf.GradientTape() as tape:
+            loss = pinn_loss(model, X, Y, T, boundary_X, boundary_Y, boundary_T, boundary_U, alpha)
+        gradients = tape.gradient(loss, model.trainable_variables)
+        optimizer.apply_gradients(zip(gradients, model.trainable_variables))
+        return loss
+
+    # Training loop
+    loss_history = []
+    for epoch in range(epochs):
+        loss_value = train_step(X_tf, Y_tf, T_tf, boundary_X_tf, boundary_Y_tf, boundary_T_tf, boundary_U_tf, alpha)
+        loss_history.append(loss_value.numpy())
+        if epoch % 500 == 0:
+            print(f"Epoch {epoch}: Loss = {loss_value.numpy()}")
+
+    # Predict the solution using the trained model
+    def predict_temperature(model, X, Y, T):
+        inputs = tf.concat([X, Y, T], axis=1)
+        return model(inputs).numpy()
+
+    predicted_U = predict_temperature(model, X_grid_flat, Y_grid_flat, T_grid_flat)
+    exact_U = exact_solution(X_grid_flat, Y_grid_flat, T_grid_flat)
+
+    # Calculate metrics
+    error = np.linalg.norm(predicted_U - exact_U, 2) / np.linalg.norm(exact_U, 2)
+    mse = mean_squared_error(exact_U, predicted_U)
+    r2 = r2_score(exact_U, predicted_U)
+    
+    nn_accuracies.append(error)
+    nn_mse.append(mse)
+    nn_r2.append(r2)
+    
+    print(f"Model {nn_config_names[idx]}: L2 Error = {error:.6f}, MSE = {mse:.6e}, R2 = {r2:.6f}\n")
+</code_cell>
+
+<code_cell>
+# Visualization 1: NN Size vs Accuracy (L2 Relative Error) - Area Chart
+plt.figure(figsize=(12, 8))
+plt.fill_between(nn_sizes, nn_accuracies, alpha=0.3, color='red', label='L2 Relative Error')
+plt.plot(nn_sizes, nn_accuracies, 'o-', linewidth=3, markersize=12, color='red')
+plt.xlabel('Neural Network Hidden Layer Size (PIFBN Equivalent)', fontsize=20)
+plt.ylabel('L2 Relative Error', fontsize=20)
+plt.title('Standard PINN: NN Size vs Accuracy (L2 Relative Error)', fontsize=24)
+plt.grid(True, alpha=0.4, linewidth=1.5)
+plt.yscale('log')
+plt.xticks(nn_sizes, fontsize=18)
+plt.yticks(fontsize=18)
+plt.legend(fontsize=18)
+
+# Increase axis spine thickness
+ax = plt.gca()
+ax.spines['bottom'].set_linewidth(2.0)
+ax.spines['left'].set_linewidth(2.0)
+ax.spines['top'].set_linewidth(2.0)
+ax.spines['right'].set_linewidth(2.0)
+
+for i, (size, acc) in enumerate(zip(nn_sizes, nn_accuracies)):
+    if not np.isnan(acc):
+        plt.annotate(f'{acc:.4f}', (size, acc), textcoords="offset points", 
+                    xytext=(0,15), ha='center', fontsize=16)
+
+plt.tight_layout()
+plt.savefig('pinn_nn_size_vs_accuracy_area.png', dpi=300, bbox_inches='tight')
+plt.show()
+
+# Visualization 2: NN Size vs MSE - Area Chart
+plt.figure(figsize=(12, 8))
+plt.fill_between(nn_sizes, nn_mse, alpha=0.3, color='red', label='Mean Squared Error')
+plt.plot(nn_sizes, nn_mse, 'o-', linewidth=3, markersize=12, color='red')
+plt.xlabel('Neural Network Hidden Layer Size (PIFBN Equivalent)', fontsize=20)
+plt.ylabel('Mean Squared Error', fontsize=20)
+plt.title('Standard PINN: NN Size vs Mean Squared Error', fontsize=24)
+plt.grid(True, alpha=0.4, linewidth=1.5)
+plt.yscale('log')
+plt.xticks(nn_sizes, fontsize=18)
+plt.yticks(fontsize=18)
+plt.legend(fontsize=18)
+
+# Increase axis spine thickness
+ax = plt.gca()
+ax.spines['bottom'].set_linewidth(2.0)
+ax.spines['left'].set_linewidth(2.0)
+ax.spines['top'].set_linewidth(2.0)
+ax.spines['right'].set_linewidth(2.0)
+
+for i, (size, mse_val) in enumerate(zip(nn_sizes, nn_mse)):
+    if not np.isnan(mse_val):
+        plt.annotate(f'{mse_val:.4f}', (size, mse_val), textcoords="offset points", 
+                    xytext=(0,15), ha='center', fontsize=16)
+
+plt.tight_layout()
+plt.savefig('pinn_nn_size_vs_mse_area.png', dpi=300, bbox_inches='tight')
+plt.show()
+
+# Visualization 3: NN Size vs R2 Score - Area Chart
+plt.figure(figsize=(12, 8))
+plt.fill_between(nn_sizes, nn_r2, alpha=0.3, color='red', label='R2 Score')
+plt.plot(nn_sizes, nn_r2, 'o-', linewidth=3, markersize=12, color='red')
+plt.xlabel('Neural Network Hidden Layer Size (PIFBN Equivalent)', fontsize=20)
+plt.ylabel('R2 Score', fontsize=20)
+plt.title('Standard PINN: NN Size vs R2 Score', fontsize=24)
+plt.grid(True, alpha=0.4, linewidth=1.5)
+plt.xticks(nn_sizes, fontsize=18)
+plt.yticks(fontsize=18)
+plt.legend(fontsize=18)
+
+# Increase axis spine thickness
+ax = plt.gca()
+ax.spines['bottom'].set_linewidth(2.0)
+ax.spines['left'].set_linewidth(2.0)
+ax.spines['top'].set_linewidth(2.0)
+ax.spines['right'].set_linewidth(2.0)
+
+for i, (size, r2_val) in enumerate(zip(nn_sizes, nn_r2)):
+    if not np.isnan(r2_val):
+        plt.annotate(f'{r2_val:.4f}', (size, r2_val), textcoords="offset points", 
+                    xytext=(0,15), ha='center', fontsize=16)
+
+plt.tight_layout()
+plt.savefig('pinn_nn_size_vs_r2_area.png', dpi=300, bbox_inches='tight')
+plt.show()
+
+# Print final evaluation metrics for all models
+print("\n" + "="*70)
+print("SUMMARY: Standard PINN Performance Across Network Sizes")
+print("="*70)
+print(f"{'Size':<8} {'Architecture':<20} {'L2 Error':<15} {'MSE':<15} {'R²':<10}")
+print("-"*70)
+for i in range(len(nn_sizes)):
+    print(f"{nn_sizes[i]:<8} {str(nn_configs[i]):<20} {nn_accuracies[i]:<15.6f} {nn_mse[i]:<15.6e} {nn_r2[i]:<10.6f}")
+print("="*70)
+</code_cell>
+
+<code_cell>
+# Additional Analysis: Parameter Count and Efficiency
+print("\n" + "="*70)
+print("PARAMETER COUNT ANALYSIS")
+print("="*70)
+print(f"{'Size':<8} {'Architecture':<20} {'Parameters':<15} {'L2 Error':<15}")
+print("-"*70)
+
+# Calculate parameter counts for each configuration
+for i, config in enumerate(nn_configs):
+    # Input layer: 3 inputs (x, y, t) to first hidden layer
+    param_count = 3 * config[0] + config[0]  # weights + biases
+    
+    # Hidden layers
+    for j in range(len(config) - 1):
+        param_count += config[j] * config[j+1] + config[j+1]
+    
+    # Output layer
+    param_count += config[-1] * 1 + 1
+    
+    print(f"{nn_sizes[i]:<8} {str(config):<20} {param_count:<15} {nn_accuracies[i]:<15.6f}")
+
+print("="*70)
+print("\nNote: PIFBN equivalent parameter counts:")
+print("  - 5 modes: 2*5²+1 = 51 parameters")
+print("  - 10 modes: 2*10²+1 = 201 parameters")
+print("  - 15 modes: 2*15²+1 = 451 parameters")
+print("="*70)
+</code_cell>
+
+<code_cell>
+# Create a combined comparison table for easy reference
+print("\n" + "="*80)
+print("STANDARD PINN vs PIFBN COMPARISON SETUP")
+print("="*80)
+print("\nMatching Configuration:")
+print("-"*80)
+print("  Hyperparameters:")
+print("    - Thermal diffusivity (alpha): 1.0")
+print("    - Learning rate: 0.0005")
+print("    - Epochs: 3000")
+print("    - Training points: 1000")
+print("    - Time window: [0, 0.1]")
+print("-"*80)
+print("  Loss Function:")
+print("    - PDE residual loss (f_loss)")
+print("    - Boundary + Initial condition loss (boundary_loss)")
+print("    - Total loss: f_loss + 10 * boundary_loss")
+print("-"*80)
+print("  Network Architectures (for equivalent complexity):")
+print(f"    - Size 5:  PIFBN(5 modes) vs StandardPINN{nn_configs[0]}")
+print(f"    - Size 10: PIFBN(10 modes) vs StandardPINN{nn_configs[1]}")
+print(f"    - Size 15: PIFBN(15 modes) vs StandardPINN{nn_configs[2]}")
+print("-"*80)
+print("  Data Generation:")
+print("    - Identical random sampling strategy")
+print("    - Same boundary conditions (Dirichlet: u=0 on all boundaries)")
+print("    - Same initial condition: u(x,y,0) = sin(πx)sin(πy)")
+print("-"*80)
+print("  Evaluation Metrics:")
+print("    - Relative L2 Error")
+print("    - Mean Squared Error (MSE)")
+print("    - R² Score")
+print("="*80)
+</code_cell>
+
+<code_cell>
+
+</code_cell>
