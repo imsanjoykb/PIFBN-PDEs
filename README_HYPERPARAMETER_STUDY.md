@@ -28,21 +28,6 @@ Contains:
 - Detailed tables with placeholder values
 - Complete ablation study framework
 - All three PDEs (Allen-Cahn, Kovasznay, Burgers')
-
-## How to Use These Materials
-
-### Step 1: Run Experiments (6-12 hours)
-```bash
-# Follow ABLATION_STUDY_PROTOCOL.md
-# Run each ablation study systematically
-# Record: L2 error, MSE, R² score, training time
-
-# Priority order:
-1. Architecture ablation (most important)
-2. Activation functions (quick: 12 runs)
-3. Extract loss curves (already have data)
-4. Hyperparameter sensitivity (domain points & LR)
-5. Initialization (if time permits)
 ```
 
 ### Step 2: Fill in Results
