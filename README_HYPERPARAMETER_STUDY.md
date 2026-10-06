@@ -8,8 +8,6 @@ This directory contains materials to address the reviewer's concern about system
 
 **Reviewer's Question**: "Table 2 appears to mix changes in architecture, activation, and random initialization, so the effect of individual parameters is difficult to interpret."
 
-**Our Answer**: Table 2 uses **identical hyperparameters** across all models (activation, initialization, optimizer, seed). Only architecture width varies by problem dimensionality. We provide systematic ablation studies proving this controlled comparison.
-
 ## Files in This Directory
 
 ### 1. `PAPER_RESPONSE_HYPERPARAMETERS.md` 
