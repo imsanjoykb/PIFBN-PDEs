@@ -21,21 +21,6 @@ Contains:
 - Revised Table 2 caption
 - ~2-3 pages, suitable for rebuttal or revised manuscript
 
-### 2. `ABLATION_STUDY_PROTOCOL.md`
-**→ USE THIS to run the experiments**
-
-Contains:
-- Step-by-step experimental protocol
-- Exact code configurations to test
-- 5 systematic studies:
-  1. Architecture ablation
-  2. Activation function ablation
-  3. Initialization ablation
-  4. Loss curves (optimizer transition)
-  5. Hyperparameter sensitivity ranking
-- Expected runtime: 6-12 hours on GPU
-- ~40-50 total experiments needed
-
 ### 3. `HYPERPARAMETER_SENSITIVITY_ANALYSIS.md`
 **→ Template with full structure**
 
