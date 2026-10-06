@@ -33,11 +33,6 @@ Contains:
 ### Step 2: Fill in Results
 Open `PAPER_RESPONSE_HYPERPARAMETERS.md` and replace all `X.XXX` placeholders with your experimental results.
 
-### Step 3: Create Figures
-Generate:
-- **Figure A**: Loss curves showing Adam→L-BFGS transition (smooth, <10% fluctuation)
-- **Figure B**: Hyperparameter sensitivity bar chart (domain points = most critical)
-
 ### Step 4: Integrate into Paper
 
 #### Option A: Rebuttal Response
