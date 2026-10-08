@@ -36,14 +36,6 @@ Contains:
 - Move detailed tables to Supplementary Materials
 - Update Table 2 caption with clarification
 
-## Key Messages to Convey
-
-✅ **Controlled comparison**: Table 2 already used identical hyperparameters  
-✅ **Systematic ablation**: We've now separated each factor  
-✅ **Smooth optimization**: Loss curves validate two-stage training  
-✅ **Sensitivity ranking**: Domain sampling > LR > other factors  
-✅ **PIFBN robustness**: Fourier features reduce hyperparameter sensitivity  
-
 ## Quick Facts for Paper
 
 - **Fixed parameters**: activation=tanh, init=Glorot normal, optimizer=Adam→L-BFGS, seed=42
