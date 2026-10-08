@@ -56,20 +56,6 @@ Contains:
 | Figure creation | 1 hour | High |
 | **Total** | **6-12 hours** | |
 
-## Models Used
-
-1. **Allen-Cahn Equation** (1D + time)
-   - Notebook: `/Allen-chan-equation/PIFBN-Allen-Cahn-v4.ipynb`
-   - Baseline: 2→64→64→64→64→1
-
-2. **Kovasznay Flow** (2D, 3 outputs)
-   - Notebook: `/kovasznay-flow/PIFBN-kovasznay-Flow-V4.ipynb`
-   - Baseline: 2→64→64→64→64→3
-
-3. **Burgers' Equation** (1D + time)
-   - Notebook: `/burgers-equation/burgers_main.ipynb`
-   - Baseline: 2→50→50→50→50→1
-
 ## Tips for Efficient Experiments
 
 1. **Start with loss curves** - Already have this data from existing runs
