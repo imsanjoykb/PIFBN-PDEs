@@ -30,14 +30,6 @@ Contains:
 - All three PDEs (Allen-Cahn, Kovasznay, Burgers')
 ```
 
-### Step 2: Fill in Results
-Open `PAPER_RESPONSE_HYPERPARAMETERS.md` and replace all `X.XXX` placeholders with your experimental results.
-
-### Step 4: Integrate into Paper
-
-#### Option A: Rebuttal Response
-Copy the response section (first 3 pages) directly into your rebuttal letter.
-
 #### Option B: Revised Manuscript
 - Add "Ablation Studies" subsection to Methods or Results
 - Include Figure A (loss curves) in main text
