@@ -85,12 +85,3 @@ Contains:
 ## Questions?
 
 See the detailed protocols in `ABLATION_STUDY_PROTOCOL.md` for exact experimental procedures.
-
----
-
-**TL;DR**: 
-1. Your Table 2 was already controlled (same hyperparameters)
-2. Run experiments from `ABLATION_STUDY_PROTOCOL.md` (6-12 hours)
-3. Fill results into `PAPER_RESPONSE_HYPERPARAMETERS.md`
-4. Add to paper as ablation study section + loss curve figure
-5. Update Table 2 caption to emphasize controlled comparison
