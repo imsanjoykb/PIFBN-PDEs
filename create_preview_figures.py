@@ -549,4 +549,4 @@ print(f"  Improvement: {stats['l2_improvement_mean']:.1f}× ± {stats['l2_improv
 print(f"  p-value: {stats['l2_wilcoxon_pvalue']:.2e}")
 print("="*80)
 
-plt.show()
+# plt.show()  # Comment out to avoid hanging
