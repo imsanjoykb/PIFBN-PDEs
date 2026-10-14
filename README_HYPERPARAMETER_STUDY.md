@@ -63,11 +63,3 @@ Contains:
 3. **Use smaller epoch counts** for initial tests (50% of full training to save time)
 4. **Parallelize** if multiple GPUs available
 5. **Focus on trends** - Exact values less important than clear patterns
-
-## Example Response Snippet
-
-*"We thank the reviewer for this suggestion. We clarify that Table 2 already employed controlled comparison: all models use identical hyperparameters (tanh activation, Glorot initialization, Adam→L-BFGS optimizer, fixed seed 42). Only network width varies to match computational budget across problems with different dimensionalities. We have conducted systematic ablation studies (new Section X) isolating architecture, activation, initialization, and optimizer choices. Key findings: (1) 64 neurons optimal for efficiency-accuracy trade-off, (2) tanh universally outperforms ReLU (15-30% error reduction), (3) smooth Adam→L-BFGS transition with <10% loss fluctuation (new Figure X), and (4) domain sampling density is the most critical hyperparameter (400% error increase with 80% reduction). These results validate our controlled experimental design and demonstrate that PIFBN's superior performance stems from Fourier feature encoding, not fortuitous hyperparameter selection."*
-
-## Questions?
-
-See the detailed protocols in `ABLATION_STUDY_PROTOCOL.md` for exact experimental procedures.
