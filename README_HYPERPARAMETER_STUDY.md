@@ -55,11 +55,3 @@ Contains:
 | Initialization tests | 1-2 hours | Low |
 | Figure creation | 1 hour | High |
 | **Total** | **6-12 hours** | |
-
-## Tips for Efficient Experiments
-
-1. **Start with loss curves** - Already have this data from existing runs
-2. **Run architecture ablation first** - Most important for reviewer
-3. **Use smaller epoch counts** for initial tests (50% of full training to save time)
-4. **Parallelize** if multiple GPUs available
-5. **Focus on trends** - Exact values less important than clear patterns
