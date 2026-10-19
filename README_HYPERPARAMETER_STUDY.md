@@ -23,9 +23,4 @@ Contains:
 
 ### 3. `HYPERPARAMETER_SENSITIVITY_ANALYSIS.md`
 **→ Template with full structure**
-
-Contains:
-- Detailed tables with placeholder values
-- Complete ablation study framework
-- All three PDEs (Allen-Cahn, Kovasznay, Burgers')
 ```
