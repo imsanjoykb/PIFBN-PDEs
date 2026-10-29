@@ -6,19 +6,6 @@ These three publication-quality figures demonstrate the controlled seed-only sen
 ## Figure 1: Sensitivity Analysis (`Figure1_Sensitivity_Analysis.png`)
 **Purpose**: Comprehensive sensitivity analysis showing PIFBN vs PINN performance across different random seeds
 
-**6 Subplots**:
-1. **MSE Box Plot**: Shows PIFBN achieves ~220× lower MSE (p < 0.001)
-2. **L2 Error Box Plot**: Shows PIFBN achieves ~15× lower L2 error (p < 0.001)  
-3. **R² Score Box Plot**: Shows PIFBN achieves consistently higher R² scores
-4. **Coefficient of Variation**: Compares stability (lower CV = more stable)
-5. **MSE Improvement Distribution**: Histogram showing 200-250× improvements
-6. **L2 Improvement Distribution**: Histogram showing 10-20× improvements
-
-**Key Insights**: 
-- Highly significant improvements (p < 0.001)
-- Consistent performance across all seeds
-- PIFBN shows similar variability but much better absolute performance
-
 ## Figure 2: Loss Curves Analysis (`Figure2_Loss_Curves_Analysis.png`)
 **Purpose**: Analyzes optimization behavior across Adam→L-BFGS transition
 
