@@ -6,36 +6,6 @@ These three publication-quality figures demonstrate the controlled seed-only sen
 ## Figure 1: Sensitivity Analysis (`Figure1_Sensitivity_Analysis.png`)
 **Purpose**: Comprehensive sensitivity analysis showing PIFBN vs PINN performance across different random seeds
 
-## Figure 2: Loss Curves Analysis (`Figure2_Loss_Curves_Analysis.png`)
-**Purpose**: Analyzes optimization behavior across Adam→L-BFGS transition
-
-**4 Subplots**:
-1. **PIFBN Loss Evolution**: Shows smooth convergence across 5 different seeds
-2. **PINN Loss Evolution**: Shows less stable convergence patterns
-3. **Average Convergence**: Mean loss curves with confidence intervals
-4. **Convergence Efficiency**: Final/initial loss ratios showing better convergence
-
-**Key Insights**:
-- PIFBN shows more stable optimization
-- Smoother transition between Adam and L-BFGS phases
-- Better final convergence ratios
-- Less variance across different initializations
-
-## Figure 3: Computational Analysis (`Figure3_Computational_Analysis.png`)
-**Purpose**: Analyzes computational trade-offs and efficiency
-
-**4 Subplots**:
-1. **Training Time Comparison**: Box plots showing PIFBN takes ~70% longer
-2. **Performance vs Time Scatter**: Shows PIFBN achieves much better performance despite longer time
-3. **Computational Efficiency**: Efficiency metric (1/MSE per second) - PIFBN is ~150× more efficient
-4. **Summary Statistics Table**: Comprehensive performance comparison
-
-**Key Insights**:
-- PIFBN takes ~1.7× longer to train
-- But achieves 200+ times better MSE
-- Net computational efficiency is ~150× better
-- Excellent return on computational investment
-
 ## Statistical Summary from Simulation
 ```
 MSE Analysis:
