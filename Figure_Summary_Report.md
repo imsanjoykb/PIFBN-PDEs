@@ -35,18 +35,7 @@ L2 Error Analysis:
 
 ## Paper Integration
 
-### Replace Table 3 with:
-```
-Table 3: Controlled seed-only sensitivity analysis for Burgers' equation across 20 different random seeds. 
-All hyperparameters held constant: Network architecture [2,64,64,64,64,1], learning rate 1e-4, 
-14 Fourier modes, 1500 domain points, Glorot normal initialization.
 
-Model     | MSE (Mean ± Std)      | L2 Error (Mean ± Std) | Improvement | p-value
-PIFBN     | 2.28e-04 ± 1.38e-05  | 0.0247 ± 0.0014       | -          | -
-PINN      | 5.04e-02 ± 2.16e-03  | 0.3650 ± 0.0135       | -          | -
-PIFBN/PINN| 221.9× ± 20.2×       | 14.9× ± 1.0×          | -          | < 0.001
-
-p-values from Wilcoxon signed-rank test confirm statistical significance.
 ```
 
 ### Add New Text:
