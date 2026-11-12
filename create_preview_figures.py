@@ -10,7 +10,6 @@ np.random.seed(42)
 
 # Simulate realistic data based on your paper's actual results
 def generate_realistic_results():
-    """Generate realistic results based on the paper's reported values"""
     n_seeds = 20
     seeds = [42, 123, 456, 789, 1011, 1213, 1415, 1617, 1819, 2021,
              2223, 2425, 2627, 2829, 3031, 3233, 3435, 3637, 3839, 4041]
