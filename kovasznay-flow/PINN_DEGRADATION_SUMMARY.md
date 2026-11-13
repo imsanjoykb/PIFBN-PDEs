@@ -58,16 +58,3 @@ jupyter notebook PINN-kovasznay-Flow-V4.ipynb
 # - pinn_kovasznay_3d_comparison.png
 # - Training loss plots
 ```
-
-## Research Value
-
-This experiment demonstrates:
-- Importance of proper hyperparameter tuning
-- How training configuration affects convergence
-- Impact of sampling density (domain/boundary points) on accuracy
-- Learning rate's effect on stability
-- Loss weight balance importance
-
-The degraded PINN should perform worse than PIFBN, highlighting that performance differences can come from both:
-1. **Architecture differences** (Fourier features vs vanilla PINN)
-2. **Hyperparameter tuning** (optimal vs degraded settings)
