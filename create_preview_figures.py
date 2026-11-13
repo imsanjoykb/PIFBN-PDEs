@@ -547,5 +547,3 @@ print(f"  PINN:  {stats['pinn_l2_mean']:.4f} ± {stats['pinn_l2_std']:.4f}")
 print(f"  Improvement: {stats['l2_improvement_mean']:.1f}× ± {stats['l2_improvement_std']:.1f}×")
 print(f"  p-value: {stats['l2_wilcoxon_pvalue']:.2e}")
 print("="*80)
-
-# plt.show()  # Comment out to avoid hanging
